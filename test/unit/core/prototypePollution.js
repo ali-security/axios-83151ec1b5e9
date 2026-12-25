@@ -33,6 +33,7 @@ describe("Prototype Pollution Protection", function () {
     delete Object.prototype.visitor;
     delete Object.prototype.get;
     delete Object.prototype.set;
+    delete Object.prototype.validateStatus;
   });
 
   describe("utils.merge", function () {
@@ -178,9 +179,10 @@ describe("Prototype Pollution Protection", function () {
 
       assert.strictEqual(Object.prototype.polluted, undefined);
       assert.strictEqual(result.url, "/api/test");
-      assert.strictEqual(result.hasOwnProperty("__proto__"), false);
-      assert.strictEqual(result.hasOwnProperty("constructor"), false);
-      assert.strictEqual(result.hasOwnProperty("prototype"), false);
+      var hasOwn = Object.prototype.hasOwnProperty;
+      assert.strictEqual(hasOwn.call(result, "__proto__"), false);
+      assert.strictEqual(hasOwn.call(result, "constructor"), false);
+      assert.strictEqual(hasOwn.call(result, "prototype"), false);
     });
 
     it("should filter dangerous keys in headers", function () {
@@ -374,6 +376,18 @@ describe("Prototype Pollution Protection", function () {
         result.headers.common["Content-Type"],
         "application/json",
       );
+    });
+
+    // validateStatus is merged with mergeDirectKeys, which used to probe the
+    // whole prototype chain with `prop in config`.
+    it('should not let an inherited validateStatus override the configured one', function() {
+      var original = function original(status) { return status === 200; };
+      Object.prototype.validateStatus = function polluted() { return true; };
+
+      var result = mergeConfig({validateStatus: original}, {url: '/a'});
+
+      assert.strictEqual(result.validateStatus, original);
+      assert.strictEqual(result.validateStatus(500), false);
     });
   });
 
